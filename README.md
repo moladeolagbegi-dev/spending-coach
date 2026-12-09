@@ -34,4 +34,4 @@ Open **Settings** in the app and change "Daily target for this month". Each mont
 Your data stays in your Google account. The web app URL only answers requests carrying your API key, and the ntfy topic is a long random name. Notification text passes through ntfy.sh. Keep the key and topic to yourself.
 
 ## Fixing a purchase
-Edit the row in the **Transactions** tab of the "Spending Coach Data" sheet (for example, a category). Delete a row to drop a purchase; set its Note to `skipped` so it isn't re-added.
+Edit the row in the **Transactions** tab of the "Spending Coach Data" sheet (for example, a category). To drop a purchase, type `skipped` in its Note column instead of deleting the row (a deleted row can be re-added from the email).
