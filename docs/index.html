@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f3d2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Spending">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Spending Coach</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f5,#0c110f);--card:light-dark(#fff,#151c19);--ink:light-dark(#121614,#e9efec);--mute:light-dark(#66706b,#93a09a);--line:light-dark(#e3e8e5,#25302b);--brand:#0f3d2e;--good:light-dark(#15803d,#4ade80);--bad:light-dark(#dc2626,#f87171);--goodbg:light-dark(#e7f6ec,#12261a);--badbg:light-dark(#fdeaea,#2c1515);--warnbg:light-dark(#fff2e5,#2b1f12)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.top{background:var(--brand);color:#fff;padding:18px 18px 64px}
+.top .row{display:flex;justify-content:space-between;align-items:center}
+.top h1{font-size:17px;margin:0;font-weight:600;opacity:.9}
+.top button{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:10px;padding:8px 12px;font:inherit;font-size:14px}
+.hero{margin-top:18px}
+.hero .k{opacity:.75;font-size:14px}
+.hero .big{font-size:clamp(40px,12vw,56px);font-weight:750;letter-spacing:-.02em;line-height:1.05}
+.hero .of{opacity:.8;font-size:15px}
+.meter{height:10px;border-radius:5px;background:rgba(255,255,255,.18);margin-top:12px;overflow:hidden}
+.meter i{display:block;height:100%;background:#34d399;border-radius:5px;transition:width .4s}
+.meter i.over{background:#f87171}
+main{max-width:720px;margin:-46px auto 0;padding:0 14px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.coach{font-size:16px}
+.coach.ok{background:var(--goodbg)}.coach.over{background:var(--badbg)}.coach.warn{background:var(--warnbg)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(min-width:560px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.k{font-size:13px;color:var(--mute)}
+.v{font-size:22px;font-weight:700;margin-top:2px;white-space:nowrap}
+.good{color:var(--good)}.bad{color:var(--bad)}
+h2{font-size:15px;margin:0 0 10px}
+.fig{position:relative;height:180px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.cat{margin:10px 0}.cat .l{display:flex;justify-content:space-between;font-size:14px}
+.bar{height:8px;background:var(--line);border-radius:4px;margin-top:4px;overflow:hidden}.bar i{display:block;height:100%;background:#10b981}
+.tx{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.tx:last-child{border:0}.tx .m{font-weight:600}.tx .s{font-size:13px;color:var(--mute)}.tx .a{font-weight:600;white-space:nowrap}
+.muted{color:var(--mute);font-size:14px}
+dialog{border:0;border-radius:16px;padding:20px;width:min(92vw,440px);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+label{display:block;font-size:14px;margin:12px 0 4px;color:var(--mute)}
+input{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.btn{display:inline-block;font:inherit;border:0;border-radius:10px;padding:11px 16px;margin-top:14px;background:var(--brand);color:#fff;min-height:44px}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+a{color:var(--good)}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="row"><h1 id="date">Spending Coach</h1><div><button id="refresh">↻</button> <button id="settingsBtn">Settings</button></div></div>
+  <div class="hero">
+    <div class="k">Spent today</div>
+    <div class="big" id="today">$0.00</div>
+    <div class="of" id="of">of your daily target</div>
+    <div class="meter"><i id="meter" style="width:0"></i></div>
+  </div>
+</div>
+<main>
+  <div class="card coach ok" id="coach">Open Settings to connect your account.</div>
+  <div class="grid">
+    <div class="card"><div class="k">Left today</div><div class="v" id="leftToday">–</div></div>
+    <div class="card"><div class="k">Aim / day rest of month</div><div class="v" id="aim">–</div></div>
+    <div class="card"><div class="k">Spent this month</div><div class="v" id="month">–</div></div>
+    <div class="card"><div class="k">Left this month</div><div class="v" id="leftMonth">–</div></div>
+    <div class="card"><div class="k">Avg / day</div><div class="v" id="avg">–</div></div>
+    <div class="card"><div class="k">Days left</div><div class="v" id="days">–</div></div>
+  </div>
+  <div class="card"><h2>This month by day</h2><div class="fig"><svg id="chart" role="img" aria-label="Daily spending vs target"></svg></div></div>
+  <div class="card"><h2>By category</h2><div id="cats" class="muted">No purchases yet this month.</div></div>
+  <div class="card"><h2>Recent purchases</h2><div id="txs" class="muted">No purchases yet.</div></div>
+  <p class="muted" id="updated" style="text-align:center"></p>
+</main>
+
+<dialog id="settings">
+  <h2 style="font-size:18px">Settings</h2>
+  <form id="form" method="dialog">
+    <label for="url">Backend URL (Apps Script web app)</label>
+    <input id="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+    <label for="key">API key</label>
+    <input id="key" autocomplete="off">
+    <label for="target">Daily target for this month ($)</label>
+    <input id="target" type="number" min="1" step="1" inputmode="decimal">
+    <p class="muted" id="ntfyInfo"></p>
+    <button class="btn" id="save">Save</button>
+    <button class="btn ghost" id="testBtn" type="button">Send test notification</button>
+    <button class="btn ghost" type="button" onclick="document.getElementById('settings').close()">Close</button>
+  </form>
+</dialog>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const CATS = ["Food & Dining","Groceries","Transport","Shopping","Entertainment","Bills & Subscriptions","Health","Other"];
+const money = n => (n < 0 ? "-$" : "$") + Math.abs(n).toFixed(2);
+const store = { get: k => { try { return localStorage.getItem(k) || ""; } catch { return ""; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+let data = null;
+try { data = JSON.parse(store.get("cache") || "null"); } catch {}
+
+async function api(params = {}) {
+  const url = store.get("url"), key = store.get("key");
+  if (!url || !key) return null;
+  const q = new URLSearchParams({ key, appUrl: location.origin + location.pathname, ...params });
+  const r = await fetch(url + (url.includes("?") ? "&" : "?") + q, { redirect: "follow" });
+  const j = await r.json();
+  if (j.error) throw new Error(j.error);
+  return j;
+}
+
+async function load(params) {
+  try {
+    $("updated").textContent = "Updating…";
+    const j = await api(params);
+    if (!j) { $("updated").textContent = ""; openSettings(); return; }
+    data = j; store.set("cache", JSON.stringify(j)); render();
+  } catch (e) {
+    $("updated").textContent = e.message === "bad_key" ? "Wrong API key. Check Settings." : "Offline: showing last saved data.";
+  }
+}
+
+function set(id, text, cls) { const e = $(id); e.textContent = text; e.classList.remove("good", "bad"); if (cls) e.classList.add(cls); }
+
+function render() {
+  if (!data) return;
+  const s = data.stats;
+  $("date").textContent = new Date().toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
+  $("today").textContent = money(s.spentToday);
+  $("of").textContent = "of your " + money(s.target) + " daily target";
+  const pct = Math.min(100, 100 * s.spentToday / s.target);
+  $("meter").style.width = pct + "%"; $("meter").classList.toggle("over", s.spentToday > s.target);
+  const c = $("coach"); c.textContent = (s.spentToday > s.target ? "🔔 " : s.leftMonth < 0 || s.avg > s.target ? "⚠️ " : "✅ ") + data.coach;
+  c.className = "card coach " + (s.spentToday > s.target || s.leftMonth < 0 ? "over" : s.avg > s.target ? "warn" : "ok");
+  set("leftToday", money(s.leftToday), s.leftToday < 0 ? "bad" : "good");
+  set("aim", money(Math.max(0, s.aim)), s.aim < s.target ? "bad" : "good");
+  set("month", money(s.spentMonth));
+  set("leftMonth", money(s.leftMonth), s.leftMonth < 0 ? "bad" : "good");
+  set("avg", money(s.avg), s.avg > s.target ? "bad" : "good");
+  set("days", String(s.daysLeft));
+  const month = data.transactions.filter(t => t.date.slice(0, 7) === s.month);
+  drawChart(s, month);
+  // categories
+  const cats = $("cats"); cats.textContent = "";
+  const tot = CATS.map(k => ({ k, v: month.filter(t => t.category === k).reduce((a, t) => a + t.amount, 0) })).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
+  if (!tot.length) cats.textContent = "No purchases yet this month.";
+  tot.forEach(x => {
+    const d = document.createElement("div"); d.className = "cat";
+    const l = document.createElement("div"); l.className = "l";
+    const a = document.createElement("span"); a.textContent = x.k;
+    const b = document.createElement("span"); b.textContent = money(x.v) + " · " + Math.round(100 * x.v / (s.spentMonth || 1)) + "%";
+    l.append(a, b); const bar = document.createElement("div"); bar.className = "bar";
+    const i = document.createElement("i"); i.style.width = (100 * x.v / tot[0].v) + "%"; bar.append(i); d.append(l, bar); cats.append(d);
+  });
+  // transactions
+  const txs = $("txs"); txs.textContent = "";
+  if (!data.transactions.length) txs.textContent = "No purchases yet. They'll show up here within a minute of each Amex alert.";
+  data.transactions.slice(0, 30).forEach(t => {
+    const row = document.createElement("div"); row.className = "tx";
+    const left = document.createElement("div");
+    const m = document.createElement("div"); m.className = "m"; m.textContent = t.merchant;
+    const sub = document.createElement("div"); sub.className = "s";
+    sub.textContent = new Date(t.date + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" }) + " · " + t.category + " · " + t.card;
+    left.append(m, sub);
+    const a = document.createElement("div"); a.className = "a"; a.textContent = money(t.amount);
+    row.append(left, a); txs.append(row);
+  });
+  $("updated").textContent = "Updated " + new Date(data.updated).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function drawChart(s, month) {
+  const svg = $("chart"), W = svg.clientWidth || 600, H = svg.clientHeight || 180;
+  const y0 = +s.month.slice(0, 4), m0 = +s.month.slice(5, 7), dim = new Date(y0, m0, 0).getDate();
+  const days = [];
+  for (let d = 1; d <= dim; d++) { const k = s.month + "-" + String(d).padStart(2, "0"); days.push({ d, k, v: k > s.today ? null : month.filter(t => t.date === k).reduce((a, t) => a + t.amount, 0) }); }
+  const max = Math.max(s.target * 1.5, ...days.map(x => x.v || 0));
+  const L = 34, B = 20, T = 8, bw = (W - L - 4) / dim, y = v => T + (H - T - B) * (1 - v / max);
+  let h = "";
+  [0, s.target].forEach(v => { h += `<line x1="${L}" x2="${W - 4}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 5}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--mute)">$${v}</text>`; });
+  days.forEach((x, i) => {
+    if (x.v > 0) h += `<rect x="${L + i * bw + bw * .18}" y="${y(x.v)}" width="${bw * .64}" height="${y(0) - y(x.v)}" rx="2" fill="${x.v > s.target ? "var(--bad)" : "var(--good)"}"/>`;
+    if (x.d === 1 || x.d % (W < 420 ? 10 : 5) === 0) h += `<text x="${L + i * bw + bw / 2}" y="${H - 5}" text-anchor="middle" font-size="11" fill="var(--mute)">${x.d}</text>`;
+  });
+  h += `<line x1="${L}" x2="${W - 4}" y1="${y(s.target)}" y2="${y(s.target)}" stroke="#10b981" stroke-width="2"/>`;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.innerHTML = h;
+}
+
+function openSettings() {
+  $("url").value = store.get("url"); $("key").value = store.get("key");
+  $("target").value = data ? data.stats.target : 20;
+  const topic = data && data.ntfyTopic;
+  $("ntfyInfo").textContent = topic ? "Notifications: in the ntfy app, subscribe to the topic “" + topic + "” on ntfy.sh." : "";
+  $("settings").showModal();
+}
+
+$("settingsBtn").onclick = openSettings;
+$("refresh").onclick = () => load({ action: "sync" });
+$("save").onclick = async e => {
+  e.preventDefault();
+  store.set("url", $("url").value.trim()); store.set("key", $("key").value.trim());
+  const t = parseFloat($("target").value);
+  const params = t > 0 && (!data || t !== data.stats.target) ? { action: "setTarget", month: data ? data.stats.month : new Date().toISOString().slice(0, 7), value: t } : {};
+  $("settings").close(); await load(params);
+};
+$("testBtn").onclick = async () => { store.set("url", $("url").value.trim()); store.set("key", $("key").value.trim()); await load({ action: "test" }); $("ntfyInfo").textContent = "Test sent. Check your phone."; };
+new ResizeObserver(() => data && drawChart(data.stats, data.transactions.filter(t => t.date.slice(0, 7) === data.stats.month))).observe($("chart"));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+setInterval(() => { if (!document.hidden) load(); }, 60000);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+render(); load();
+}
+</script>
+</body>
+</html>
