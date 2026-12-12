@@ -13,6 +13,8 @@
 const DEFAULT_DAILY_TARGET = 20;       // used for any month without its own target
 const TIME_ZONE = 'America/New_York';
 const GMAIL_QUERY = 'from:americanexpress.com newer_than:3d';
+// Your cards, by the account ending Amex shows in its alerts
+const CARDS = { '71002': 'Gold', '82047': 'Platinum' };
 const EVENING_SUMMARY_HOUR = 21;       // 9 PM daily recap (set to -1 to turn off)
 // -----------------------------------------------------------------------------
 
@@ -96,11 +98,12 @@ function parseAmex_(m) {
   merchant = (merchant || subject || 'Amex purchase').replace(/\s+/g, ' ').slice(0, 60);
 
   const last = text.match(/(?:ending|ending in|account ending|card ending)[^\d]{0,12}(\d{4,5})/i);
-  const card = /platinum/i.test(text) ? 'Platinum' : /gold/i.test(text) ? 'Gold' : 'Amex';
+  const ending = last ? last[1] : '';
+  const card = CARDS[ending] || (/platinum/i.test(text) ? 'Platinum' : /gold/i.test(text) ? 'Gold' : 'Amex');
   return {
     date: Utilities.formatDate(m.getDate(), TIME_ZONE, 'yyyy-MM-dd'),
     merchant, amount,
-    card: card + (last ? ' ••' + last[1].slice(-4) : ''),
+    card: card + (ending ? ' ••' + ending.slice(-4) : ''),
     category: categorize_(merchant),
   };
 }
