@@ -1,16 +1,29 @@
 /**
  * Spending Coach — backend (Google Apps Script)
  *
- * Runs inside your own Google account. Every minute it checks Gmail for new
- * American Express purchase alerts, logs them to a Google Sheet, and pushes a
- * notification to your phone (ntfy app) with your daily status and a plan if
- * you went over. It also serves your data to the dashboard app.
+ * Runs inside your own Google account. It pulls your Amex purchases from the
+ * SimpleFIN Bridge bank feed (or from Amex alert emails), logs them to a Google
+ * Sheet, and pushes a notification to your phone (ntfy app) with your daily
+ * status and a plan if you went over. It also serves your data to the app.
  *
  * Setup: see README.md. Run setup() once from the editor.
  */
 
 // ---- Settings you can change ------------------------------------------------
 const DEFAULT_DAILY_TARGET = 20;       // used for any month without its own target
+
+// Where purchases come from:
+//   'simplefin' = SimpleFIN Bridge bank feed. Works from ANY Google account. The bank
+//                 updates it about once a day, so purchases arrive same day or next morning.
+//   'gmail'     = Amex alert emails. Within a minute, but this script must then run in the
+//                 Google account that receives the Amex alerts.
+const SOURCE = 'simplefin';
+
+// SimpleFIN: paste your setup token between the quotes, then run connectSimplefin() once.
+// (You can delete it again afterwards; the connection is saved.)
+const SIMPLEFIN_SETUP_TOKEN = '';
+const SIMPLEFIN_INCLUDE = /american express|amex/i;   // accounts to track
+const SIMPLEFIN_EXCLUDE = /capital one/i;             // business card: never tracked
 const TIME_ZONE = 'America/New_York';
 const GMAIL_QUERY = 'from:americanexpress.com newer_than:3d';
 // Your cards, by the account ending Amex shows in its alerts
@@ -40,12 +53,15 @@ function setup() {
   sheet_('Transactions'); sheet_('Targets');
 
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('checkAmex').timeBased().everyMinutes(1).create();
+  if (SOURCE === 'gmail') ScriptApp.newTrigger('checkAmex').timeBased().everyMinutes(1).create();
+  else ScriptApp.newTrigger('checkSimplefin').timeBased().everyHours(1).create();
   if (EVENING_SUMMARY_HOUR >= 0) {
     ScriptApp.newTrigger('eveningSummary').timeBased().atHour(EVENING_SUMMARY_HOUR).everyDays(1)
       .inTimezone(TIME_ZONE).create();
   }
-  checkAmex(true);
+  if (SOURCE === 'gmail') checkAmex(true);
+  else if (props.getProperty('SIMPLEFIN_URL')) checkSimplefin(true);
+  else Logger.log('Not connected to SimpleFIN yet: paste your setup token into SIMPLEFIN_SETUP_TOKEN and run connectSimplefin().');
   Logger.log('==== COPY THESE INTO THE APP ====');
   Logger.log('API key:     ' + props.getProperty('API_KEY'));
   Logger.log('ntfy topic:  ' + props.getProperty('NTFY_TOPIC'));
@@ -111,6 +127,83 @@ function parseAmex_(m) {
 function categorize_(merchant) {
   for (const [cat, re] of CATEGORY_WORDS) if (re.test(merchant)) return cat;
   return 'Other';
+}
+
+// ---------------------------------------------------------------------------- SimpleFIN
+
+/** Run once after pasting your setup token into SIMPLEFIN_SETUP_TOKEN. */
+function connectSimplefin() {
+  const token = SIMPLEFIN_SETUP_TOKEN.trim();
+  if (!token) throw new Error('Paste your SimpleFIN setup token into SIMPLEFIN_SETUP_TOKEN first.');
+  const claimUrl = Utilities.newBlob(Utilities.base64Decode(token)).getDataAsString().trim();
+  if (!/^https:\/\//.test(claimUrl)) throw new Error('That does not look like a SimpleFIN setup token.');
+  const res = UrlFetchApp.fetch(claimUrl, { method: 'post', contentLength: 0, muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('SimpleFIN refused the token (' + res.getResponseCode() + '). A setup token works only once: make a new one and try again.');
+  PropertiesService.getScriptProperties().setProperty('SIMPLEFIN_URL', res.getContentText().trim());
+  const accounts = simplefinAccounts_(30);
+  Logger.log('Connected. Accounts SimpleFIN sees:');
+  accounts.forEach(a => Logger.log((tracked_(a) ? '  TRACKED  ' : '  ignored  ') + orgName_(a) + ' / ' + a.name));
+  checkSimplefin(true);
+  Logger.log('Done. Purchases so far are logged. Now run setup() if you have not yet.');
+}
+
+/** Runs every hour (7 AM to 11 PM, to stay within SimpleFIN's daily request limit). */
+function checkSimplefin(silent) {
+  const hour = +Utilities.formatDate(new Date(), TIME_ZONE, 'H');
+  if (silent !== true && (hour < 7 || hour > 23)) return;
+  if (!PropertiesService.getScriptProperties().getProperty('SIMPLEFIN_URL')) return;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  try {
+    const sh = sheet_('Transactions');
+    const known = new Set(sh.getRange(1, 7, Math.max(sh.getLastRow(), 1), 1).getValues().map(r => String(r[0])));
+    const added = [];
+    simplefinAccounts_(10).filter(tracked_).forEach(acct => (acct.transactions || []).forEach(t => {
+      const id = 'sf:' + acct.id + ':' + t.id;
+      if (known.has(id) || t.pending) return;
+      known.add(id);
+      const desc = String(t.payee || t.description || t.memo || 'Purchase').replace(/\s+/g, ' ').trim();
+      let amount = -Number(t.amount);                    // card charges come in negative
+      if (!(Math.abs(amount) > 0)) return;
+      if (amount < 0 && /payment|autopay|thank you|pymt/i.test(desc + ' ' + (t.memo || ''))) {
+        sh.appendRow(['', desc, '', '', '', 'skipped', id]); return;   // a card payment, not spending
+      }
+      const when = new Date(1000 * Number(t.transacted_at || t.posted));
+      const p = {
+        date: Utilities.formatDate(when, TIME_ZONE, 'yyyy-MM-dd'),
+        merchant: desc.slice(0, 60), amount, card: cardName_(acct), category: categorize_(desc),
+      };
+      sh.appendRow([p.date, p.merchant, p.category, p.card, p.amount, '', id]);
+      added.push(p);
+    }));
+    if (added.length && silent !== true) notifyPurchases_(added);
+  } finally { lock.releaseLock(); }
+}
+
+function simplefinAccounts_(days) {
+  const raw = PropertiesService.getScriptProperties().getProperty('SIMPLEFIN_URL');
+  const m = raw.match(/^(https?:\/\/)([^:@\/]+):([^@\/]+)@(.+)$/);
+  if (!m) throw new Error('Saved SimpleFIN connection looks wrong. Run connectSimplefin() again with a new token.');
+  const start = Math.floor(Date.now() / 1000) - days * 86400;
+  const res = UrlFetchApp.fetch(m[1] + m[4].replace(/\/$/, '') + '/accounts?start-date=' + start, {
+    headers: { Authorization: 'Basic ' + Utilities.base64Encode(decodeURIComponent(m[2]) + ':' + decodeURIComponent(m[3])) },
+    muteHttpExceptions: true,
+  });
+  if (res.getResponseCode() === 403) throw new Error('SimpleFIN access was revoked. Make a new setup token and run connectSimplefin().');
+  if (res.getResponseCode() !== 200) throw new Error('SimpleFIN error ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
+  const body = JSON.parse(res.getContentText());
+  (body.errors || []).forEach(e => Logger.log('SimpleFIN says: ' + e));
+  return body.accounts || [];
+}
+
+function orgName_(a) { return (a.org && (a.org.name || a.org.domain)) || ''; }
+function tracked_(a) {
+  const label = orgName_(a) + ' ' + a.name;
+  return SIMPLEFIN_INCLUDE.test(label) && !SIMPLEFIN_EXCLUDE.test(label);
+}
+function cardName_(a) {
+  for (const ending in CARDS) if (String(a.name).indexOf(ending) >= 0 || String(a.name).indexOf(ending.slice(-4)) >= 0) return CARDS[ending] + ' ••' + ending.slice(-4);
+  return /platinum/i.test(a.name) ? 'Platinum' : /gold/i.test(a.name) ? 'Gold' : String(a.name).slice(0, 30);
 }
 
 // ---------------------------------------------------------------------------- stats & coaching
@@ -233,7 +326,7 @@ function doGet(e) {
     const v = Number(p.value);
     if (/^\d{4}-\d{2}$/.test(p.month || '') && v > 0 && v < 10000) setTarget_(p.month, v);
   }
-  if (p.action === 'sync') checkAmex();
+  if (p.action === 'sync') { if (SOURCE === 'gmail') checkAmex(); else checkSimplefin(); }
   if (p.action === 'test') testNotification();
   const s = stats_();
   const mk = s.month;
