@@ -158,7 +158,8 @@ function checkSimplefin(silent) {
     const sh = sheet_('Transactions');
     const known = new Set(sh.getRange(1, 7, Math.max(sh.getLastRow(), 1), 1).getValues().map(r => String(r[0])));
     const added = [];
-    simplefinAccounts_(10).filter(tracked_).forEach(acct => (acct.transactions || []).forEach(t => {
+    const dayOfMonth = +Utilities.formatDate(new Date(), TIME_ZONE, 'd');
+    simplefinAccounts_(Math.max(10, dayOfMonth + 2)).filter(tracked_).forEach(acct => (acct.transactions || []).forEach(t => {
       const id = 'sf:' + acct.id + ':' + t.id;
       if (known.has(id) || t.pending) return;
       known.add(id);
